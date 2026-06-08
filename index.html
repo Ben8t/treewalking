@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Treewalking — MVP</title>
+<style>
+  :root {
+    --bg: #0e0f12;        --surface: #16181d;     --surface-2: #1d2027;
+    --line: #2a2e37;      --fg: #e8eaed;          --muted: #9aa0aa;
+    --subtle: #6b7280;    --accent: #7c9cff;      --accent-dim: #3a4366;
+    --good: #5ad19b;      --warn: #f0b35a;        --bad: #f06a6a;
+    --changed: #f0b35a;
+    --radius: 8px;        --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font: 'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #f6f7f9; --surface: #fff; --surface-2: #eef0f3; --line: #e2e5ea;
+    --fg: #14161a; --muted: #5b626d; --subtle: #8a909b; --accent: #3b5bdb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: var(--font); line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { max-width: 44rem; margin: 0 auto; min-height: 100vh;
+    display: flex; flex-direction: column; }
+
+  /* ---- Intent region ---- */
+  .intent {
+    position: sticky; top: 0; z-index: 10; background: var(--bg);
+    border-bottom: 1px solid var(--line); padding: 1.1rem 1.25rem .9rem;
+  }
+  .intent-row { display: flex; align-items: center; gap: .6rem; }
+  .brand { font-weight: 700; letter-spacing: -.02em; font-size: .95rem; }
+  .brand .dot { color: var(--accent); }
+  .phase-chip {
+    margin-left: auto; font: 600 .7rem/1 var(--mono); text-transform: uppercase;
+    letter-spacing: .08em; color: var(--muted); background: var(--surface);
+    border: 1px solid var(--line); padding: .35rem .55rem; border-radius: 999px;
+  }
+  .theme-btn { background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 6px; width: 28px; height: 28px; cursor: pointer; font-size: .8rem; }
+  .intent-input {
+    width: 100%; margin-top: .7rem; background: var(--surface); color: var(--fg);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .8rem;
+    font: 500 1rem/1.45 var(--font); resize: vertical; min-height: 3.2rem;
+  }
+  .intent-input:disabled { opacity: .7; cursor: default; }
+  .intent-input:focus { outline: none; border-color: var(--accent); }
+  .summary { margin-top: .55rem; font-size: .9rem; color: var(--muted);
+    display: flex; gap: .4rem; }
+  .summary b { color: var(--fg); font-weight: 600; }
+
+  /* ---- Tree region ---- */
+  .tree { flex: 1; padding: 1rem 1.25rem 9rem; }
+  .preset-bar { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+  .preset {
+    background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+    border-radius: 999px; padding: .35rem .7rem; font-size: .82rem; cursor: pointer;
+  }
+  .preset:hover { color: var(--fg); border-color: var(--accent); }
+  .empty { color: var(--subtle); text-align: center; padding: 3rem 1rem; font-size: .92rem; }
+
+  .group { margin-bottom: 1.4rem; }
+  .group--sub { margin: .8rem 0 .4rem; padding-left: .9rem;
+    border-left: 2px solid var(--line); }
+  .group-head { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .15rem; }
+  .group-label { font-weight: 700; font-size: 1.02rem; letter-spacing: -.01em; }
+  .group--sub .group-label { font-size: .92rem; }
+  .group-rationale { font-size: .82rem; color: var(--subtle); margin: 0 0 .7rem; }
+
+  .leaf {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: .7rem .8rem; margin-bottom: .5rem;
+    position: relative; transition: border-color .15s;
+  }
+  .leaf.changed { border-color: var(--changed); }
+  .leaf.changed::before {
+    content: ''; position: absolute; left: -1px; top: .8rem; bottom: .8rem;
+    width: 3px; background: var(--changed); border-radius: 2px;
+  }
+  .leaf-top { display: flex; align-items: center; gap: .6rem; }
+  .leaf-meta { flex: 1; min-width: 0; }
+  .leaf-label { font-weight: 600; font-size: .94rem; display: flex;
+    align-items: center; gap: .4rem; }
+  .leaf-label .badge { font: 600 .6rem/1 var(--mono); color: var(--subtle);
+    border: 1px solid var(--line); border-radius: 4px; padding: .15rem .3rem;
+    text-transform: lowercase; }
+  .changed-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--changed); }
+  .leaf-rationale { font-size: .8rem; color: var(--subtle); margin-top: .15rem; }
+  .leaf-control { flex-shrink: 0; }
+
+  /* widgets */
+  .toggle { width: 42px; height: 24px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--surface-2); position: relative; cursor: pointer; transition: .15s; }
+  .toggle.on { background: var(--accent); border-color: var(--accent); }
+  .toggle .knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; transition: .15s; }
+  .toggle.on .knob { left: 20px; }
+
+  .pill { display: inline-flex; align-items: center; gap: .35rem; background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: 999px; padding: .35rem .7rem;
+    cursor: pointer; font: 600 .85rem var(--font); color: var(--fg); }
+  .pill:hover { border-color: var(--accent); }
+  .pill .arrows { color: var(--subtle); font-size: .7rem; }
+
+  .segmented { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line);
+    border-radius: 7px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+  .segmented button { border: none; background: none; color: var(--muted); cursor: pointer;
+    padding: .3rem .55rem; border-radius: 5px; font: 600 .82rem var(--font); }
+  .segmented button.sel { background: var(--accent); color: #fff; }
+
+  .stepper { display: inline-flex; align-items: center; gap: .15rem; background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+  .stepper button { width: 26px; height: 26px; border: none; background: none; color: var(--fg);
+    cursor: pointer; font-size: 1rem; border-radius: 5px; }
+  .stepper button:hover { background: var(--surface); }
+  .stepper button:disabled { opacity: .3; cursor: not-allowed; }
+  .stepper .val { min-width: 3.2rem; text-align: center; font: 600 .85rem var(--mono); }
+
+  .range-wrap { display: inline-flex; align-items: center; gap: .4rem; }
+  .range-wrap .sep { color: var(--subtle); font-size: .8rem; }
+
+  .text-input { background: var(--surface-2); border: 1px solid var(--line); color: var(--fg);
+    border-radius: 6px; padding: .4rem .55rem; font: 500 .88rem var(--font); min-width: 12rem; }
+  .text-input:focus { outline: none; border-color: var(--accent); }
+
+  .leaf--block .leaf-control { width: 100%; margin-top: .6rem; }
+  .scope-editor { display: flex; flex-direction: column; gap: .35rem; }
+  .scope-row { display: flex; gap: .4rem; align-items: center; }
+  .scope-row .rm { background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 5px; width: 26px; height: 26px; cursor: pointer; flex-shrink: 0; }
+  .scope-row .rm:hover { color: var(--bad); border-color: var(--bad); }
+  .scope-add { align-self: flex-start; background: var(--surface-2); border: 1px dashed var(--line);
+    color: var(--muted); border-radius: 6px; padding: .35rem .7rem; cursor: pointer; font-size: .82rem; }
+  .scope-add:hover { color: var(--accent); border-color: var(--accent); }
+
+  .mode-pill { display: inline-flex; border: 1px solid var(--line); border-radius: 7px;
+    overflow: hidden; }
+  .mode-pill button { border: none; background: var(--surface-2); color: var(--muted);
+    cursor: pointer; padding: .35rem .7rem; font: 600 .82rem var(--font); }
+  .mode-pill button.sel.allow { background: var(--good); color: #06281b; }
+  .mode-pill button.sel.limit { background: var(--warn); color: #2e2206; }
+  .mode-pill button.sel.deny  { background: var(--bad); color: #2e0606; }
+  .mode-scopes { margin-top: .6rem; }
+  .mode-scopes-label { font-size: .76rem; color: var(--subtle); margin-bottom: .35rem; }
+
+  .display-val { font: 600 .85rem var(--mono); color: var(--muted); }
+
+  /* ---- Action region ---- */
+  .action {
+    position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg);
+    border-top: 1px solid var(--line); padding: .8rem 1.25rem;
+  }
+  .action-inner { max-width: 44rem; margin: 0 auto; display: flex; align-items: center; gap: 1rem; }
+  .hash { font: 500 .76rem/1.3 var(--mono); color: var(--muted); flex: 1; min-width: 0; }
+  .hash .h { color: var(--fg); }
+  .hash .sub { color: var(--subtle); }
+  .btn { border: none; border-radius: var(--radius); cursor: pointer;
+    font: 700 .92rem var(--font); padding: .7rem 1.4rem; }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 2px 16px -4px var(--accent); }
+  .btn-primary:disabled { background: var(--surface-2); color: var(--subtle); box-shadow: none; cursor: not-allowed; }
+  .btn-ghost { background: none; border: 1px solid var(--line); color: var(--muted); }
+  .btn-ghost:hover { color: var(--fg); border-color: var(--accent); }
+  .btn-danger { background: none; border: 1px solid var(--bad); color: var(--bad); }
+  .signing-anim { display: inline-flex; align-items: center; gap: .5rem; color: var(--accent);
+    font: 600 .9rem var(--font); }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--line);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- Execution view ---- */
+  .exec-head { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+  .exec-status { font: 600 .8rem var(--mono); text-transform: uppercase; letter-spacing: .06em;
+    padding: .3rem .6rem; border-radius: 999px; }
+  .exec-status.executing { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  .exec-status.completed { color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
+  .exec-status.aborted, .exec-status.failed { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+  .evidence { font: 500 .82rem/1.7 var(--mono); background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: .8rem; max-height: 50vh; overflow-y: auto; }
+  .ev-line { display: flex; gap: .6rem; }
+  .ev-line .ts { color: var(--subtle); }
+  .ev-line .ref { color: var(--accent); }
+  .ev-line .msg { color: var(--fg); }
+  .ev-line.deny .ref { color: var(--bad); }
+  .audit { margin-top: 1rem; }
+  .audit pre { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: .8rem; overflow-x: auto; font: 500 .76rem/1.5 var(--mono); color: var(--muted); }
+  .counters { display: flex; flex-wrap: wrap; gap: .6rem; margin: .8rem 0; }
+  .counter { background: var(--surface); border: 1px solid var(--line); border-radius: 7px;
+    padding: .5rem .7rem; font-size: .8rem; }
+  .counter b { display: block; font: 700 1.1rem var(--mono); color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- INTENT REGION -->
+  <div class="intent">
+    <div class="intent-row">
+      <span class="brand">Tree<span class="dot">·</span>walking</span>
+      <span class="phase-chip" id="phase">idle</span>
+      <button class="theme-btn" id="theme" title="Theme">◐</button>
+    </div>
+    <textarea class="intent-input" id="intentInput" rows="2"
+      placeholder="State an intent…  e.g. &quot;Research SEC filings of 3 companies and draft a comparison memo&quot;"></textarea>
+    <div class="summary" id="summaryRow" style="display:none">
+      <b>↳</b><span id="summaryText"></span>
+    </div>
+  </div>
+
+  <!-- TREE REGION -->
+  <div class="tree" id="treeRegion"></div>
+
+  <!-- ACTION REGION -->
+  <div class="action">
+    <div class="action-inner" id="actionInner"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   Treewalking MVP — faithful to the spec (§4 data model, §5 flow,
+   §6 model contract, §7 UI contract, §8 audit, §10 reference impl).
+   The model (the unfolding step) is performed externally by Claude:
+   drop a Tree JSON into ./tree.json or paste it, then Unfold.
+   ========================================================================= */
+
+const PHASES = ['idle','unfolding','composing','signing','executing','completed'];
+let state = {
+  phase: 'idle',
+  intent: '',
+  tree: null,          // normalized Tree
+  partialGroups: [],   // groups rendered during unfolding
+  audit: null,
+  exec: null,
+};
+
+/* ---------- §10.2 stable serialize + hashing ---------- */
+function stableStringify(obj) {
+  if (obj === null || typeof obj !== 'object') return JSON.stringify(obj);
+  if (Array.isArray(obj)) return '[' + obj.map(stableStringify).join(',') + ']';
+  const keys = Object.keys(obj).sort();
+  return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(obj[k])).join(',') + '}';
+}
+function fnv1a(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16).padStart(8, '0').toUpperCase();
+}
+function displayHash(tree) {
+  const h = fnv1a(stableStringify(hashDomain(tree)));
+  return `${h.slice(0,2)} · ${h.slice(2,4)} · ${h.slice(4,6)} · ${h.slice(6,8)}`;
+}
+// §4.6 — only content fields enter the hash domain
+function hashDomain(tree) {
+  return { intent: tree.intent, summary: tree.summary, root: tree.root, meta: tree.meta || null };
+}
+async function sha256(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+/* ---------- §10.1 partial-tree parser (used during unfolding) ---------- */
+function parsePartialTree(text) {
+  if (!text) return null;
+  const clean = text.replace(/^```(?:json)?\s*/i, '').trim();
+  try { const obj = JSON.parse(clean); if (obj && obj.root) return obj; } catch {}
+  const rootMatch = clean.match(/"children"\s*:\s*\[/);
+  if (!rootMatch) return null;
+  const start = rootMatch.index + rootMatch[0].length;
+  const groups = []; let i = start;
+  while (i < clean.length) {
+    while (i < clean.length && /[\s,]/.test(clean[i])) i++;
+    if (i >= clean.length || clean[i] === ']' || clean[i] !== '{') break;
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let j = i; j < clean.length; j++) {
+      const c = clean[j];
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === '"') { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (c === '{') depth++;
+      else if (c === '}') { depth--; if (depth === 0) { end = j; break; } }
+    }
+    if (end === -1) break;
+    try { const node = JSON.parse(clean.slice(i, end + 1)); if (node && node.id) groups.push(node); }
+    catch { break; }
+    i = end + 1;
+  }
+  return groups.length ? { root: { kind:'group', children: groups } } : null;
+}
+
+/* ---------- normalize / baseline ---------- */
+function normalize(tree) {
+  walkLeaves(tree.root, leaf => {
+    if (leaf.value === undefined) leaf.value = clone(leaf.default);
+    // capture baseline for changed-detection
+    leaf._baseline = stableStringify(currentEditable(leaf));
+  });
+  if (tree.meta) Object.values(tree.meta).forEach(leaf => {
+    if (leaf.value === undefined) leaf.value = clone(leaf.default);
+    leaf._baseline = stableStringify(currentEditable(leaf));
+  });
+  return tree;
+}
+function currentEditable(leaf) {
+  // fields that count as "edited by human"
+  const e = { value: leaf.value };
+  if (leaf.type === 'mode') e.scopes = leaf.scopes || [];
+  return e;
+}
+function isChanged(leaf) { return stableStringify(currentEditable(leaf)) !== leaf._baseline; }
+function clone(x){ return JSON.parse(JSON.stringify(x)); }
+function walkLeaves(node, fn) {
+  if (!node) return;
+  if (node.kind === 'leaf') { fn(node); return; }
+  (node.children || []).forEach(c => walkLeaves(c, fn));
+}
+function allLeaves(tree){ const out=[]; walkLeaves(tree.root, l=>out.push(l));
+  if(tree.meta) Object.values(tree.meta).forEach(l=>out.push(l)); return out; }
+
+/* ---------- validity (§7.3) ---------- */
+function leafValid(leaf) {
+  if (leaf.type === 'text') return !leaf.required || (leaf.value && leaf.value.trim().length>0);
+  if (leaf.type.startsWith('list<')) return !leaf.minItems || (leaf.value||[]).length >= leaf.minItems;
+  if (leaf.type === 'mode' && leaf.value === 'limit') return (leaf.scopes||[]).length > 0;
+  return true;
+}
+function treeValid(tree){ return tree && allLeaves(tree).every(leafValid); }
+
+/* =========================================================================
+   RENDER
+   ========================================================================= */
+const $ = sel => document.querySelector(sel);
+function setPhase(p){ state.phase = p; $('#phase').textContent = p; render(); }
+
+function render() {
+  $('#intentInput').value = state.intent;
+  $('#intentInput').disabled = state.phase !== 'idle';
+  // summary
+  const sum = state.tree && state.tree.summary && state.phase !== 'idle' && state.phase !== 'unfolding';
+  $('#summaryRow').style.display = sum ? 'flex' : 'none';
+  if (sum) $('#summaryText').textContent = state.tree.summary;
+
+  const region = $('#treeRegion');
+  region.innerHTML = '';
+  if (state.phase === 'idle')        renderIdle(region);
+  else if (state.phase === 'unfolding') renderTree(region, {root:{kind:'group',children:state.partialGroups}}, true);
+  else if (state.phase === 'composing') renderTree(region, state.tree, false);
+  else if (state.phase === 'signing')   renderTree(region, state.tree, true);
+  else                                renderExecution(region);
+
+  renderAction();
+}
+
+function renderIdle(region) {
+  const presets = [
+    ['Agent commission', 'Research SEC filings of 3 companies and draft a comparison memo'],
+    ['Structured brief', 'Help me write a launch announcement for our new API'],
+    ['API key creation', 'Give my CI pipeline a scoped key to deploy to staging'],
+  ];
+  const bar = el('div','preset-bar');
+  presets.forEach(([label, intent]) => {
+    const b = el('button','preset', label);
+    b.onclick = () => { state.intent = intent; render(); };
+    bar.appendChild(b);
+  });
+  region.appendChild(bar);
+  const note = el('div','empty',
+    'State an intent above, or load a Tree JSON (your model output) — then Unfold. ' +
+    'The model proposes the tree; you dispose by editing leaves; folding signs it into a contract.');
+  region.appendChild(note);
+}
+
+/* ---- tree / groups ---- */
+function renderTree(region, tree, readOnly) {
+  if (!tree || !tree.root || !tree.root.children.length) {
+    region.appendChild(el('div','empty', readOnly ? 'Unfolding…' : 'No tree.'));
+    return;
+  }
+  if (tree.meta) {
+    const mg = el('div','group');
+    mg.appendChild(groupHead({label:'Global', rationale:'Policy-wide defaults that apply across the whole tree.'}, false));
+    Object.values(tree.meta).forEach(l => mg.appendChild(renderLeaf(l, readOnly)));
+    region.appendChild(mg);
+  }
+  tree.root.children.forEach(child => region.appendChild(renderNode(child, readOnly, false)));
+}
+function renderNode(node, readOnly, sub) {
+  if (node.kind === 'leaf') return renderLeaf(node, readOnly);
+  const g = el('div', sub ? 'group group--sub' : 'group');
+  g.appendChild(groupHead(node, sub));
+  // a group's child groups render as sub-groups (§4.2 depth ≤ 2)
+  (node.children||[]).forEach(c => g.appendChild(renderNode(c, readOnly, true)));
+  return g;
+}
+function groupHead(node, sub) {
+  const head = el('div','group-head');
+  head.appendChild(el('div','group-label', (node.icon? iconChar(node.icon)+' ' : '') + (node.label||'')));
+  const wrap = el('div');
+  wrap.appendChild(head);
+  if (node.rationale) wrap.appendChild(el('p','group-rationale', node.rationale));
+  return wrap;
+}
+
+/* ---- §4.5 leaf renderer dispatch ---- */
+function renderLeaf(leaf, readOnly) {
+  const block = leaf.type.startsWith('list<') || (leaf.type === 'mode' && leaf.value === 'limit');
+  const wrap = el('div','leaf' + (block?' leaf--block':'') + (isChanged(leaf)?' changed':''));
+  const top = el('div','leaf-top');
+  const meta = el('div','leaf-meta');
+  const label = el('div','leaf-label');
+  label.appendChild(document.createTextNode((leaf.icon?iconChar(leaf.icon)+' ':'') + leaf.label));
+  label.appendChild(el('span','badge', shortType(leaf.type)));
+  if (isChanged(leaf)) label.appendChild(el('span','changed-dot'));
+  meta.appendChild(label);
+  if (leaf.rationale) meta.appendChild(el('div','leaf-rationale', leaf.rationale));
+  top.appendChild(meta);
+
+  const control = el('div','leaf-control');
+  control.appendChild(widget(leaf, readOnly));
+  if (!block) top.appendChild(control);
+  wrap.appendChild(top);
+  if (block) wrap.appendChild(control);
+  return wrap;
+}
+
+function commit(leaf, newVal, extra) {
+  leaf.value = newVal;
+  if (extra) Object.assign(leaf, extra);
+  render();
+}
+
+function widget(leaf, ro) {
+  if (ro) return displayWidget(leaf);
+  switch (leaf.type) {
+    case 'bool':   return Toggle(leaf);
+    case 'enum':   return (leaf.options.length<=3) ? Pill(leaf) : Segmented(leaf);
+    case 'number': return Stepper(leaf);
+    case 'text':   return TextInput(leaf);
+    case 'range':  return RangeStepper(leaf);
+    case 'mode':   return ModePill(leaf);
+    default:
+      if (leaf.type.startsWith('list<')) return ScopeEditor(leaf);
+      console.warn('Unknown leaf type:', leaf.type);
+      return el('span','display-val','?');
+  }
+}
+
+function Toggle(leaf){
+  const t = el('div','toggle'+(leaf.value?' on':''));
+  t.appendChild(el('div','knob'));
+  t.onclick = () => commit(leaf, !leaf.value);
+  return t;
+}
+function Pill(leaf){
+  const p = el('div','pill');
+  p.appendChild(document.createTextNode(leaf.value));
+  p.appendChild(el('span','arrows','⇄'));
+  p.onclick = () => { const i = leaf.options.indexOf(leaf.value);
+    commit(leaf, leaf.options[(i+1)%leaf.options.length]); };
+  return p;
+}
+function Segmented(leaf){
+  const s = el('div','segmented');
+  leaf.options.forEach(o => {
+    const b = el('button', leaf.value===o?'sel':'', o);
+    b.onclick = () => commit(leaf, o);
+    s.appendChild(b);
+  });
+  return s;
+}
+function Stepper(leaf, val, onChange){
+  const v = val !== undefined ? val : leaf.value;
+  const set = onChange || (nv => commit(leaf, nv));
+  const s = el('div','stepper');
+  const minus = el('button','','−'); minus.disabled = v <= leaf.min;
+  const plus  = el('button','','+'); plus.disabled  = v >= leaf.max;
+  const valEl = el('span','val', fmtNum(v) + (leaf.unit?' '+leaf.unit:''));
+  minus.onclick = () => set(Math.max(leaf.min, round(v - leaf.step, leaf.step)));
+  plus.onclick  = () => set(Math.min(leaf.max, round(v + leaf.step, leaf.step)));
+  s.append(minus, valEl, plus);
+  return s;
+}
+function RangeStepper(leaf){
+  const w = el('div','range-wrap');
+  w.appendChild(Stepper(leaf, leaf.value[0], nv => commit(leaf, [Math.min(nv, leaf.value[1]), leaf.value[1]])));
+  w.appendChild(el('span','sep','→'));
+  w.appendChild(Stepper(leaf, leaf.value[1], nv => commit(leaf, [leaf.value[0], Math.max(nv, leaf.value[0])])));
+  return w;
+}
+function TextInput(leaf){
+  const i = el('input','text-input'); i.type='text'; i.value = leaf.value||'';
+  i.placeholder = leaf.placeholder||'';
+  i.oninput = () => { leaf.value = i.value; updateChangedMark(leaf, i); };
+  i.onblur  = () => render();
+  return i;
+}
+function ScopeEditor(leaf){
+  const itemType = leaf.itemType || leaf.type.slice(5,-1);
+  const wrap = el('div','scope-editor');
+  (leaf.value||[]).forEach((item, idx) => {
+    const row = el('div','scope-row');
+    if (itemType === 'text') {
+      const i = el('input','text-input'); i.type='text'; i.value = item;
+      i.placeholder = leaf.placeholder||'';
+      i.oninput = () => { leaf.value[idx] = i.value; };
+      i.onblur = () => render();
+      row.appendChild(i);
+    } else {
+      // recursive: render a synthetic leaf for the item type
+      const synth = Object.assign({}, leaf.itemTemplate||{}, {type:itemType, value:item,
+        options:leaf.options, min:leaf.min, max:leaf.max, step:leaf.step, unit:leaf.unit});
+      const ctrl = widget(synth, false);
+      // intercept commit via wrapper
+      row.appendChild(ctrl);
+    }
+    const rm = el('button','rm','×');
+    rm.onclick = () => { leaf.value.splice(idx,1); render(); };
+    row.appendChild(rm);
+    wrap.appendChild(row);
+  });
+  const add = el('button','scope-add','+ add');
+  add.onclick = () => { (leaf.value = leaf.value||[]).push(defaultFor(itemType, leaf)); render(); };
+  wrap.appendChild(add);
+  return wrap;
+}
+function ModePill(leaf){
+  const wrap = el('div');
+  const states = ['allow','limit','deny'];
+  const labels = leaf.labels || {allow:'allow', limit:'limit', deny:'deny'};
+  const pill = el('div','mode-pill');
+  states.forEach(st => {
+    const b = el('button', (leaf.value===st?'sel '+st:''), labels[st]);
+    b.onclick = () => commit(leaf, st);
+    pill.appendChild(b);
+  });
+  wrap.appendChild(pill);
+  if (leaf.value === 'limit') {
+    const sc = el('div','mode-scopes');
+    sc.appendChild(el('div','mode-scopes-label', scopeKindLabel(leaf.scopeKind)));
+    const listLeaf = { type:'list<text>', itemType:'text', value: leaf.scopes||[],
+      placeholder: leaf.scopePlaceholder||'' };
+    // bind scope edits back to leaf.scopes
+    const ed = ScopeEditorBound(listLeaf, leaf);
+    sc.appendChild(ed);
+    wrap.appendChild(sc);
+  }
+  return wrap;
+}
+function ScopeEditorBound(listLeaf, modeLeaf){
+  // like ScopeEditor but writes to modeLeaf.scopes
+  const wrap = el('div','scope-editor');
+  (modeLeaf.scopes||[]).forEach((item, idx) => {
+    const row = el('div','scope-row');
+    const i = el('input','text-input'); i.type='text'; i.value=item;
+    i.placeholder = listLeaf.placeholder;
+    i.oninput = () => { modeLeaf.scopes[idx] = i.value; };
+    i.onblur = () => render();
+    row.appendChild(i);
+    const rm = el('button','rm','×');
+    rm.onclick = () => { modeLeaf.scopes.splice(idx,1); render(); };
+    row.appendChild(rm);
+    wrap.appendChild(row);
+  });
+  const add = el('button','scope-add','+ add');
+  add.onclick = () => { (modeLeaf.scopes = modeLeaf.scopes||[]).push(''); render(); };
+  wrap.appendChild(add);
+  return wrap;
+}
+
+/* read-only display widgets (executing / signing) */
+function displayWidget(leaf){
+  let txt;
+  switch(leaf.type){
+    case 'bool': txt = leaf.value ? 'on' : 'off'; break;
+    case 'range': txt = `${fmtNum(leaf.value[0])} → ${fmtNum(leaf.value[1])}${leaf.unit?' '+leaf.unit:''}`; break;
+    case 'number': txt = `${fmtNum(leaf.value)}${leaf.unit?' '+leaf.unit:''}`; break;
+    case 'mode': txt = leaf.value + (leaf.value==='limit'?` {${(leaf.scopes||[]).join(', ')}}`:''); break;
+    default:
+      if (Array.isArray(leaf.value)) txt = leaf.value.length ? leaf.value.join(', ') : '∅';
+      else txt = String(leaf.value);
+  }
+  return el('span','display-val', txt);
+}
+function updateChangedMark(leaf, inputEl){
+  const leafEl = inputEl.closest('.leaf');
+  if (!leafEl) return;
+  leafEl.classList.toggle('changed', isChanged(leaf));
+}
+
+/* =========================================================================
+   ACTION REGION + flow transitions
+   ========================================================================= */
+function renderAction(){
+  const a = $('#actionInner'); a.innerHTML='';
+  if (state.phase === 'idle') {
+    a.appendChild(el('div','hash', state.tree ? 'tree.json loaded — ready to unfold' : 'awaiting intent or tree.json'));
+    const load = el('button','btn btn-ghost','Load JSON'); load.onclick = loadJsonPrompt;
+    const unfold = el('button','btn btn-primary','Unfold'); unfold.disabled = !canUnfold();
+    unfold.onclick = startUnfold;
+    a.append(load, unfold);
+  }
+  else if (state.phase === 'unfolding') {
+    a.appendChild(el('div','hash','Model is unfolding the intent into a typed tree…'));
+    a.appendChild(el('div','signing-anim', '')).append(el('span','spinner'), document.createTextNode('streaming'));
+  }
+  else if (state.phase === 'composing') {
+    const valid = treeValid(state.tree);
+    a.appendChild(hashBlock());
+    const re = el('button','btn btn-ghost','Re-unfold'); re.onclick = reUnfold;
+    const sign = el('button','btn btn-primary', signLabel());
+    sign.disabled = !valid; sign.title = valid?'':'Some required leaves are empty';
+    sign.onclick = doSign;
+    a.append(re, sign);
+  }
+  else if (state.phase === 'signing') {
+    a.appendChild(hashBlock());
+    const s = el('div','signing-anim'); s.append(el('span','spinner'), document.createTextNode('signing…'));
+    a.appendChild(s);
+  }
+  else if (state.phase === 'executing') {
+    a.appendChild(hashBlock());
+    const abort = el('button','btn btn-danger','Abort'); abort.onclick = abortExec;
+    a.appendChild(abort);
+  }
+  else if (state.phase === 'completed') {
+    a.appendChild(hashBlock());
+    const nw = el('button','btn btn-primary','New commission'); nw.onclick = reset;
+    a.appendChild(nw);
+  }
+}
+function hashBlock(){
+  const h = displayHash(state.tree);
+  const d = el('div','hash');
+  d.innerHTML = `policy <span class="h">${h}</span>` +
+    (state.audit ? ` <span class="sub">· signed by ${state.audit.signedBy} · ${shortTime(state.audit.signedAt)}</span>` : '');
+  return d;
+}
+function signLabel(){
+  const m = (state.tree && state.tree.foldVerb) || 'Sign';
+  return m;
+}
+
+/* ---- transitions ---- */
+function canUnfold(){ return (state.intent.trim().length>0) || !!state.tree; }
+
+async function startUnfold(){
+  state.intent = $('#intentInput').value.trim();
+  if (!state.tree) {
+    // No model output loaded. The unfolding step is performed by Claude externally.
+    alert('No tree loaded.\n\nThe unfolding step (intent → typed tree) is done by the model.\n' +
+          'Ask Claude for an intent → it writes ./tree.json (or paste via "Load JSON"), then Unfold.');
+    return;
+  }
+  if (!state.tree.intent) state.tree.intent = state.intent;
+  setPhase('unfolding');
+  // §5.2/§6.4 — stream the tree group-by-group through the partial parser
+  state.partialGroups = [];
+  const full = JSON.stringify({ root: { kind:'group', children: state.tree.root.children } });
+  const groups = state.tree.root.children;
+  // reveal one group per tick using the real partial parser on a growing prefix
+  let revealed = 0;
+  const tick = () => {
+    revealed++;
+    // build a prefix that contains `revealed` closed groups
+    const prefix = JSON.stringify({ root:{ kind:'group',
+      children: groups.slice(0, revealed) } }).replace(/}$/,''); // drop trailing brace to simulate partial
+    const parsed = parsePartialTree(prefix);
+    state.partialGroups = parsed ? parsed.root.children : groups.slice(0, revealed);
+    render();
+    if (revealed < groups.length) setTimeout(tick, 280);
+    else setTimeout(() => { state.partialGroups=[]; setPhase('composing'); }, 320);
+  };
+  setTimeout(tick, 260);
+}
+
+function reUnfold(){
+  if (!confirm('Re-unfold discards the current tree and asks the model for a different shape (same intent).\n\nIn this MVP the model is Claude — ask for a re-unfold and load the new tree.json.')) return;
+  state.tree = null; state.audit = null;
+  setPhase('idle');
+}
+
+async function doSign(){
+  setPhase('signing');
+  const tree = state.tree;
+  const ser = stableStringify(hashDomain(tree));
+  const treeHash = await sha256(ser);
+  // §7.3 — deliberate ~300-600ms pause
+  await new Promise(r => setTimeout(r, 480));
+  state.audit = {
+    treeHash, displayHash: displayHash(tree).replace(/ · /g,''),
+    tree: clone(stripInternal(tree)),
+    signedBy: (localStorage.getItem('tw-signer')||'local-user'),
+    signedAt: new Date().toISOString(),
+    intent: tree.intent || state.intent,
+    modelVersion: tree.modelVersion || 'claude (manual unfold)',
+  };
+  startExecution();
+}
+
+/* ---- §5.5 executing: stream evidence referencing leaf ids ---- */
+function startExecution(){
+  state.exec = { status:'executing', lines:[], tokens:0, t0: Date.now(), timers:[] };
+  setPhase('executing');
+  const evid = buildEvidence(state.tree);
+  let idx = 0;
+  const emit = () => {
+    if (state.exec.status !== 'executing') return;
+    if (idx >= evid.length) { finishExec('completed'); return; }
+    const e = evid[idx++];
+    state.exec.lines.push(e);
+    state.exec.tokens += e.tokens || (20 + Math.floor(Math.random()*120));
+    render();
+    state.exec.timers.push(setTimeout(emit, 420 + Math.random()*420));
+  };
+  state.exec.timers.push(setTimeout(emit, 400));
+}
+function buildEvidence(tree){
+  const lines = [];
+  const path = [];
+  (function walk(node, prefix){
+    if (node.kind === 'leaf') {
+      lines.push(evidenceFor(node, prefix));
+      return;
+    }
+    const np = node.id ? (prefix? prefix+'.'+node.id : node.id) : prefix;
+    (node.children||[]).forEach(c => walk(c, np));
+  })(tree.root, '');
+  if (tree.meta) Object.entries(tree.meta).forEach(([k,l]) => lines.push(evidenceFor(l, 'meta')));
+  // intro + outro
+  lines.unshift({ ref:'contract', msg:`executing under policy ${displayHash(tree)}`, tokens:0 });
+  lines.push({ ref:'done', msg:'all sub-tasks completed within contract', tokens:0 });
+  return lines;
+}
+function evidenceFor(leaf, prefix){
+  const ref = (prefix?prefix+'.':'') + leaf.id;
+  let msg, deny=false;
+  switch(leaf.type){
+    case 'mode':
+      if (leaf.value==='deny'){ msg = `blocked (deny): no access exercised`; deny=true; }
+      else if (leaf.value==='limit') msg = `acting within rail {${(leaf.scopes||[]).join(', ')||'∅'}}`;
+      else msg = `allowed: full access exercised`;
+      break;
+    case 'bool': msg = leaf.value ? `enabled — applied` : `disabled — skipped`; break;
+    case 'number': msg = `consumed within budget ${fmtNum(leaf.value)} ${leaf.unit||''}`.trim(); break;
+    case 'range': msg = `operated in window ${fmtNum(leaf.value[0])}–${fmtNum(leaf.value[1])} ${leaf.unit||''}`.trim(); break;
+    case 'enum': msg = `selected mode "${leaf.value}"`; break;
+    default:
+      if (Array.isArray(leaf.value)) msg = `processed ${leaf.value.length} item(s): ${leaf.value.join(', ')||'∅'}`;
+      else msg = `value "${leaf.value}"`;
+  }
+  return { ref:`${ref}:${modeShort(leaf)}`, msg, deny };
+}
+function modeShort(leaf){
+  if (leaf.type==='mode') return leaf.value + (leaf.value==='limit'?`{${(leaf.scopes||[]).length}}`:'');
+  if (Array.isArray(leaf.value)) return `[${leaf.value.length}]`;
+  return String(leaf.value).slice(0,12);
+}
+function finishExec(status){
+  state.exec.status = status;
+  state.exec.timers.forEach(clearTimeout);
+  setPhase('completed');
+}
+function abortExec(){
+  if (state.exec){ state.exec.status='aborted'; state.exec.timers.forEach(clearTimeout); }
+  setPhase('completed');
+}
+
+function renderExecution(region){
+  const ex = state.exec || {status:'completed', lines:[], tokens:0};
+  const head = el('div','exec-head');
+  if (ex.status==='executing') head.appendChild(el('span','live'));
+  head.appendChild(el('span','exec-status '+ex.status, ex.status));
+  head.appendChild(el('div','hash')).innerHTML =
+    `under policy <span class="h">${displayHash(state.tree)}</span>`;
+  region.appendChild(head);
+
+  // counters
+  const counters = el('div','counters');
+  counters.appendChild(counter('tokens', fmtNum(ex.tokens||0)));
+  counters.appendChild(counter('events', String(ex.lines.length)));
+  const rails = allLeaves(state.tree).filter(l=>l.type==='mode'&&l.value==='limit').length;
+  counters.appendChild(counter('active rails', String(rails)));
+  const denied = allLeaves(state.tree).filter(l=>l.type==='mode'&&l.value==='deny').length;
+  counters.appendChild(counter('denied caps', String(denied)));
+  region.appendChild(counters);
+
+  // evidence stream (§3.8 raw, not summarized)
+  const ev = el('div','evidence');
+  ex.lines.forEach(l => {
+    const line = el('div','ev-line'+(l.deny?' deny':''));
+    line.appendChild(el('span','ts', elapsed()));
+    line.appendChild(el('span','ref', l.ref));
+    line.appendChild(el('span','msg', l.msg));
+    ev.appendChild(line);
+  });
+  if (ex.status==='executing'){ const c=el('div','ev-line'); c.appendChild(el('span','ref','▌')); ev.appendChild(c); }
+  region.appendChild(ev);
+  ev.scrollTop = ev.scrollHeight;
+
+  if (ex.status!=='executing' && state.audit){
+    const a = el('div','audit');
+    a.appendChild(el('div','group-label','Audit record (§8.2)'));
+    a.appendChild(el('pre','', JSON.stringify(state.audit, null, 2)));
+    region.appendChild(a);
+  }
+}
+function counter(label, val){ const c=el('div','counter'); c.appendChild(el('b','',val));
+  c.appendChild(document.createTextNode(label)); return c; }
+function elapsed(){ return state.exec ? '+'+((Date.now()-state.exec.t0)/1000).toFixed(1)+'s' : ''; }
+
+function reset(){
+  state = { phase:'idle', intent:'', tree:null, partialGroups:[], audit:null, exec:null };
+  loadTreeFile(); // try to reload tree.json for the next round
+  render();
+}
+
+/* =========================================================================
+   helpers
+   ========================================================================= */
+function el(tag, cls, text){ const e=document.createElement(tag); if(cls)e.className=cls;
+  if(text!==undefined) e.textContent=text; return e; }
+function fmtNum(n){ return (typeof n==='number' && !Number.isInteger(n)) ? n.toFixed(2).replace(/\.?0+$/,'') : String(n); }
+function round(n, step){ const d = (String(step).split('.')[1]||'').length; return +n.toFixed(d); }
+function shortType(t){ return t.replace('list<','[').replace('>',']'); }
+function shortTime(iso){ try { return new Date(iso).toLocaleTimeString(); } catch { return iso; } }
+function scopeKindLabel(k){ return ({domains:'Allowed domains', paths:'Allowed paths',
+  channels:'Allowed channels', categories:'Allowed categories', free:'Allowed values'})[k]||'Scopes'; }
+function iconChar(name){ return ({network:'🌐', files:'📁', output:'📝', budget:'⏱', escalation:'⚠',
+  spend:'💸', identity:'🪪', schedule:'📅'})[name]||''; }
+function defaultFor(t, leaf){ if(t==='text') return ''; if(t==='number') return leaf.min||0;
+  if(t==='bool') return false; if(t==='enum') return (leaf.options||[''])[0]; return ''; }
+function stripInternal(tree){ const t = clone(tree);
+  walkLeaves(t.root, l=>{ delete l._baseline; }); return t; }
+
+function loadJsonPrompt(){
+  const txt = prompt('Paste a Tree JSON (model output following §4 / §6):');
+  if (!txt) return;
+  try {
+    const parsed = parsePartialTree(txt) && JSON.parse(txt.replace(/^```(?:json)?\s*/i,'').replace(/```$/,'').trim());
+    setTree(parsed);
+  } catch(e){ alert('Invalid JSON: '+e.message); }
+}
+function setTree(obj){
+  if (!obj || !obj.root){ alert('Tree must have a root group.'); return; }
+  state.tree = normalize(obj);
+  if (obj.intent && !state.intent) state.intent = obj.intent;
+  render();
+}
+
+async function loadTreeFile(){
+  try {
+    const res = await fetch('./tree.json?_=' + Date.now());
+    if (!res.ok) return;
+    const obj = await res.json();
+    setTree(obj);
+  } catch {/* file:// or missing — fine */}
+}
+
+/* theme + persisted signer */
+$('#theme').onclick = () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur==='dark'?'light':'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('tw-theme', next);
+};
+const savedTheme = localStorage.getItem('tw-theme'); if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+$('#intentInput').addEventListener('input', e => { state.intent = e.target.value; renderAction(); });
+
+/* boot */
+loadTreeFile().finally(render);
+</script>
+</body>
+</html>

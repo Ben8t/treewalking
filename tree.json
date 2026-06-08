@@ -1,0 +1,231 @@
+{
+  "intent": "Search for more people like Ramon Marc",
+  "summary": "A read-only web search for designer-researchers resembling Ramon — early-stage, systems-thinking practitioners working across design, protocols, and AI — returning a small, evidence-backed shortlist. No outreach.",
+  "modelVersion": "claude-opus-4-8",
+  "foldVerb": "Dispatch search",
+  "root": {
+    "kind": "group",
+    "id": "root",
+    "label": "Commission",
+    "children": [
+      {
+        "kind": "group",
+        "id": "sources",
+        "label": "Sources",
+        "icon": "network",
+        "rationale": "People like Ramon are legible from portfolios, writing, and professional profiles — restrict the search to where that signal actually lives.",
+        "children": [
+          {
+            "kind": "leaf",
+            "id": "web-search",
+            "label": "Web search",
+            "type": "mode",
+            "rationale": "Ramon's peers surface on design-portfolio, writing, and network sites — not the open web at large.",
+            "value": "limit",
+            "default": "limit",
+            "scopes": ["linkedin.com", "read.cv", "are.na", "x.com", "mirror.xyz", "substack.com", "cosmos.so", "ideo.com", "we3.co"],
+            "scopeKind": "domains",
+            "scopePlaceholder": "domain.com"
+          },
+          {
+            "kind": "leaf",
+            "id": "request-budget",
+            "label": "Fetch budget",
+            "type": "number",
+            "rationale": "Caps total page fetches so the crawl stays a search, not a scrape.",
+            "value": 60,
+            "default": 60,
+            "min": 0,
+            "max": 600,
+            "step": 20,
+            "unit": "reqs"
+          }
+        ]
+      },
+      {
+        "kind": "group",
+        "id": "similarity",
+        "label": "What \"like Ramon\" means",
+        "rationale": "The whole task hinges on the definition of similarity — make the facets explicit and tunable rather than letting the model guess.",
+        "children": [
+          {
+            "kind": "leaf",
+            "id": "dimensions",
+            "label": "Match dimensions",
+            "type": "list<text>",
+            "rationale": "The facets drawn from Ramon's profile a candidate should share; remove any you don't care about.",
+            "value": [
+              "Designer-as-researcher (design = applied research)",
+              "Works pre-product, in the ambiguous 0→1 stage",
+              "Systems / protocols / AI / crypto-coordination",
+              "Cross-disciplinary: strategy × brand × product × systems",
+              "Publishes thinking (essays, frameworks, experiments)"
+            ],
+            "default": [
+              "Designer-as-researcher (design = applied research)",
+              "Works pre-product, in the ambiguous 0→1 stage",
+              "Systems / protocols / AI / crypto-coordination",
+              "Cross-disciplinary: strategy × brand × product × systems",
+              "Publishes thinking (essays, frameworks, experiments)"
+            ],
+            "placeholder": "a facet to match on",
+            "minItems": 1
+          },
+          {
+            "kind": "leaf",
+            "id": "strictness",
+            "label": "Match strictness",
+            "type": "enum",
+            "rationale": "Default strict — a tight shortlist of real matches beats a long list of loose ones.",
+            "value": "strict",
+            "default": "strict",
+            "options": ["strict", "balanced", "loose"]
+          },
+          {
+            "kind": "leaf",
+            "id": "lineage",
+            "label": "Pedigree signal",
+            "type": "mode",
+            "rationale": "Shared institutional lineage (IDEO, LEGO, equity-design collectives) is a strong proxy — limit to it rather than weighting all backgrounds equally.",
+            "value": "limit",
+            "default": "limit",
+            "scopes": ["IDEO / IDEO CoLab", "LEGO", "Equity-for-design studios (WE3-like)", "Frog / Pentagram / Method tier"],
+            "scopeKind": "categories",
+            "scopePlaceholder": "institution or signal",
+            "labels": { "allow": "any background", "limit": "prefer these", "deny": "ignore pedigree" }
+          },
+          {
+            "kind": "leaf",
+            "id": "seniority",
+            "label": "Career stage",
+            "type": "range",
+            "rationale": "Match Ramon's seniority band — established practitioners, not students or 25-year veterans.",
+            "value": [8, 20],
+            "default": [8, 20],
+            "min": 0,
+            "max": 40,
+            "step": 1,
+            "unit": "yrs"
+          }
+        ]
+      },
+      {
+        "kind": "group",
+        "id": "geography",
+        "label": "Geography",
+        "rationale": "Ramon's footprint is specific (Switzerland now; SF, Shanghai, Munich before) — bound the search to where comparable people cluster.",
+        "children": [
+          {
+            "kind": "leaf",
+            "id": "regions",
+            "label": "Regions",
+            "type": "mode",
+            "rationale": "Limit to Ramon's actual orbit; widen to global only if the shortlist comes up short.",
+            "value": "limit",
+            "default": "limit",
+            "scopes": ["Switzerland", "Europe", "North America"],
+            "scopeKind": "categories",
+            "scopePlaceholder": "region",
+            "labels": { "allow": "global", "limit": "these regions", "deny": "n/a" }
+          }
+        ]
+      },
+      {
+        "kind": "group",
+        "id": "output",
+        "label": "Output",
+        "icon": "output",
+        "rationale": "Shape the shortlist so it's verifiable at a glance and free of invented people.",
+        "children": [
+          {
+            "kind": "leaf",
+            "id": "count",
+            "label": "People to return",
+            "type": "number",
+            "rationale": "A small curated shortlist, not a directory dump.",
+            "value": 5,
+            "default": 5,
+            "min": 1,
+            "max": 30,
+            "step": 1,
+            "unit": "people"
+          },
+          {
+            "kind": "leaf",
+            "id": "fields",
+            "label": "Per-person fields",
+            "type": "list<text>",
+            "rationale": "What each result must carry so you can judge the match without re-searching.",
+            "value": ["Name", "Role / studio", "Why they resemble Ramon", "Source link"],
+            "default": ["Name", "Role / studio", "Why they resemble Ramon", "Source link"],
+            "placeholder": "field",
+            "minItems": 1
+          },
+          {
+            "kind": "leaf",
+            "id": "evidence-required",
+            "label": "Require a source per person",
+            "type": "bool",
+            "rationale": "On by default — every name must be backed by a real link, never asserted from memory.",
+            "value": true,
+            "default": true
+          },
+          {
+            "kind": "leaf",
+            "id": "format",
+            "label": "Format",
+            "type": "enum",
+            "rationale": "A scannable list fits a shortlist; table or profiles available if you want more density.",
+            "value": "list",
+            "default": "list",
+            "options": ["list", "table", "profiles"]
+          }
+        ]
+      },
+      {
+        "kind": "group",
+        "id": "outreach",
+        "label": "Outreach",
+        "icon": "escalation",
+        "rationale": "Finding people and contacting them are different acts with different consequences — keep contact denied unless you explicitly open it.",
+        "children": [
+          {
+            "kind": "leaf",
+            "id": "contact",
+            "label": "Contact anyone found",
+            "type": "mode",
+            "rationale": "Deny by default — this is a research run, not a campaign. No messages go out.",
+            "value": "deny",
+            "default": "deny",
+            "scopes": [],
+            "scopeKind": "channels",
+            "scopePlaceholder": "email / DM channel"
+          },
+          {
+            "kind": "leaf",
+            "id": "save-shortlist",
+            "label": "Save shortlist to file",
+            "type": "mode",
+            "rationale": "Only one output file may be written; everything else stays in-session.",
+            "value": "limit",
+            "default": "limit",
+            "scopes": ["./out/people-like-ramon.md"],
+            "scopeKind": "paths",
+            "scopePlaceholder": "./out/file.md"
+          }
+        ]
+      }
+    ]
+  },
+  "meta": {
+    "dry-run": {
+      "kind": "leaf",
+      "id": "dry-run",
+      "label": "Dry run",
+      "type": "bool",
+      "rationale": "Policy-wide: when on, the agent plans the search and shows its query plan but fetches nothing.",
+      "value": false,
+      "default": false
+    }
+  }
+}

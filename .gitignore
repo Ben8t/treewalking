@@ -1,0 +1,13 @@
+# scraped copy of the spec — linked from the README instead
+spec.txt
+
+# generated execution outputs
+out/
+
+# test deps
+node_modules/
+package.json
+package-lock.json
+
+# os
+.DS_Store
